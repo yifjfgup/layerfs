@@ -570,6 +570,18 @@ fn a_deferred_apply_input_is_read_as_the_cli_reads_it_itself() {
         Some(0)
     );
     assert_eq!(commits(path, "shop/api", "work"), before);
+    // A dangling sextet in the second change must not truncate /hello
+    // or publish the preceding write.
+    let out = run(br#"[{"op":"write","path":"/sentinel","content":"new"},
+             {"op":"write","path":"/hello","content":{"base64":"Z"}}]"#);
+    assert_eq!(out.status.code(), Some(125));
+    let refusal = json::parse(String::from_utf8_lossy(&out.stderr).trim()).unwrap();
+    assert_eq!(
+        refusal.get("detail").and_then(|d| d.get_int("index")),
+        Some(1)
+    );
+    assert_eq!(commits(path, "shop/api", "work"), before);
+    assert_eq!(read(path, "work", "/hello"), "hello\n");
     // a JSON string is a unified diff, as it is for the packages
     let out = run(br#""--- /dev/null\n+++ b/deferred-patch.txt\n@@ -0,0 +1 @@\n+p\n""#);
     assert!(

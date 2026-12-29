@@ -195,7 +195,9 @@ end is not counted as agreeing.
 | `file.apply` with `[]` | commits nothing and answers `{ unchanged: true }` |
 | a refused removal inside `file.apply` | `NotFound` with `detail.index`, the change it stopped at |
 | engine argument refusals | say the value must be a safe integer (a `line` past 2^53-1); result keys are snake_case throughout |
-| a one-key `{ "base64": <text> }` map | is bytes when the text is base64; inside `changes` a non-base64 one is refused |
+| a nested JSON object with just a `base64` text field | is bytes for valid Base64, including empty text and omitted padding. A dangling letter or incorrect padding leaves a map, so a write in `changes` refuses the whole batch at that index |
+
+MCP checks direct content arguments separately. A short final Base64 group there needs padding. In JSON fields that expect a map, a malformed byte object remains a map. For example, a single environment variable named `base64` with value `Z` is a text entry, while the same object as standard input is refused.
 
 ## Build and run
 

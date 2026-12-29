@@ -518,6 +518,49 @@ fn workspace_status_and_changes_check_their_path() {
 }
 
 #[test]
+fn malformed_byte_objects_are_checked_at_the_argument_boundary() {
+    // Only local argument validation: no existing Workspace or endpoint.
+    for (method, field, input) in [
+        (
+            "file.write",
+            "content",
+            r#"{"project":"shop/api","branch":"main","path":"/x","content":{"base64":"Z"}}"#,
+        ),
+        (
+            "workspace.exec",
+            "stdin",
+            r#"{"workspace":"tests:dev","command":"true","stdin":{"base64":"Z"}}"#,
+        ),
+        (
+            "store.connect",
+            "password",
+            r#"{"store":"test","url":"","password":{"base64":"Z"}}"#,
+        ),
+        (
+            "backup.connect",
+            "secret_key",
+            r#"{"name":"test","url":"","access_key":"example","secret_key":{"base64":"Z"}}"#,
+        ),
+    ] {
+        let answer = code(method, json::parse(input).unwrap());
+        assert!(
+            answer.starts_with("InvalidInput")
+                && answer.contains(field)
+                && answer.contains("text or bytes"),
+            "{method}: {answer}"
+        );
+    }
+
+    // In a JSON slot a map stays useful. A non-byte object with an
+    // environment variable named base64 reaches the Workspace lookup.
+    let env =
+        json::parse(r#"{"workspace":"tests:dev","command":"true","env":{"base64":"Z"}}"#).unwrap();
+    assert_eq!(env.get("env").unwrap().get_text("base64"), Some("Z"));
+    let answered = code("workspace.exec", env);
+    assert!(!answered.starts_with("InvalidInput"), "{answered}");
+}
+
+#[test]
 fn workspace_family() {
     assert!(
         code("workspace.exec", map(&[("workspace", t("tests:dev"))]))

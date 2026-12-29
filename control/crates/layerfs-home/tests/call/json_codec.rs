@@ -1,7 +1,7 @@
 //! The JSON text codec: base64 and quoted strings print and read back
 //! exactly as the character-at-a-time codec before them did (the
 //! `oracle` module keeps that codec), so worker frames are unchanged.
-use layerfs_home::json::{base64, parse, print, unbase64};
+use layerfs_home::json::{base64, parse, print, read_value, unbase64};
 use layerfs_protocol::sdk::SdkValue;
 
 /// The codec as it was before the bulk one, kept as the reference.
@@ -119,6 +119,39 @@ fn base64_round_trips_as_before_for_every_short_length_and_a_large_buffer() {
             "{} bytes",
             bytes.len()
         );
+    }
+}
+
+#[test]
+fn byte_objects_require_complete_groups_in_both_readers() {
+    let check = |text: &str, bytes: Option<&[u8]>| {
+        let input = format!(r#"{{"base64":"{text}"}}"#);
+        let expected = match bytes {
+            Some(bytes) => SdkValue::Bytes(bytes.to_vec()),
+            None => SdkValue::map([("base64", SdkValue::text(text))]),
+        };
+        assert_eq!(parse(&input).unwrap(), expected, "{text:?}");
+        assert_eq!(
+            read_value(&mut input.as_bytes()).unwrap(),
+            expected,
+            "{text:?}"
+        );
+    };
+    for text in [
+        "Z", "Zm9vY", "=", "====", "Z===", "Zg=", "Zg===", "Zm8==", "Zm9v=", "Z=g=", "a!",
+    ] {
+        check(text, None);
+    }
+    let mut seq = Seq(17);
+    for len in 0..96 {
+        let bytes = seq.bytes(len);
+        let encoded = base64(&bytes);
+        check(&encoded, Some(&bytes));
+        check(encoded.trim_end_matches('='), Some(&bytes));
+        check(&format!("{encoded}="), None);
+        if len % 3 == 0 {
+            check(&format!("{encoded}A"), None);
+        }
     }
 }
 

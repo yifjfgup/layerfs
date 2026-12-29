@@ -14,9 +14,12 @@ import { LayerFSError } from "./errors.js";
 const isPlain = (value) =>
   value !== null && typeof value === "object" && !Array.isArray(value) && !ArrayBuffer.isView(value);
 
-// The library reads a one-key map { "base64": text } as bytes when the text
-// is base64 (base64 letters, then any `=`); `decode` reads it the same way.
-const BASE64 = /^[A-Za-z0-9+/]*=*$/;
+// Match the library's byte objects. Buffer.from alone would silently
+// drop a dangling letter or ignore malformed padding.
+function isBase64(text) {
+  const complete = text.endsWith("=") ? text.length % 4 === 0 : text.length % 4 !== 1;
+  return complete && /^[A-Za-z0-9+/]*={0,2}$/.test(text);
+}
 const WHOLE = /^-?\d+$/;
 
 function refuse(message) {
@@ -60,7 +63,7 @@ export function decode(text) {
     if (typeof item === "number" && !Number.isSafeInteger(item) && WHOLE.test(context.source)) {
       return BigInt(context.source);
     }
-    if (isPlain(item) && Object.keys(item).length === 1 && typeof item.base64 === "string" && BASE64.test(item.base64)) {
+    if (isPlain(item) && Object.keys(item).length === 1 && typeof item.base64 === "string" && isBase64(item.base64)) {
       return Buffer.from(item.base64, "base64");
     }
     return item;

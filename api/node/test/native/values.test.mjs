@@ -81,6 +81,12 @@ test("bytes: a Uint8Array or Buffer is a { base64 } value, any view of it, empty
 
 test("a one-key map { base64: text } is read as bytes; two keys or other values are a map", () => {
   // the documented ambiguity: the reserved key makes a map into bytes, both ways
+  for (const base64 of ["Z", "Zm9vY", "=", "====", "Z===", "Zg=", "Zg===", "Zm8==", "Zm9v=", "Z=g="]) {
+    assert.deepEqual(decode(JSON.stringify({ base64 })), { base64 });
+  }
+  for (const base64 of ["", "Zg", "Zg==", "Zm8", "Zm8=", "Zm9v"]) {
+    assert.deepEqual(decode(JSON.stringify({ base64 })), Buffer.from(base64, "base64"));
+  }
   const asBytes = decode('{"base64":"QUJD"}');
   assert.ok(Buffer.isBuffer(asBytes) && asBytes.toString() === "ABC");
   assert.ok(Buffer.isBuffer(decode(encode({ base64: "QUJD" }))), "a user map with the key comes back as bytes");

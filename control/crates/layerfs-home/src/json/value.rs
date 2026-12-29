@@ -459,7 +459,15 @@ impl Reader<'_> {
 /// reads back as bytes.
 pub(crate) fn base64_object(fields: Vec<(String, SdkValue)>) -> SdkValue {
     if let [(name, SdkValue::Text(text))] = fields.as_slice() {
-        if name == "base64" {
+        // A lone sextet cannot supply a byte. Accept unpadded text, or
+        // one or two padding characters that complete a group. Keep a
+        // malformed object as a map so its caller can name the bad field.
+        let complete = if text.ends_with('=') {
+            text.len() % 4 == 0 && !text.ends_with("===")
+        } else {
+            text.len() % 4 != 1
+        };
+        if name == "base64" && complete {
             if let Some(bytes) = unbase64(text) {
                 return SdkValue::Bytes(bytes);
             }
